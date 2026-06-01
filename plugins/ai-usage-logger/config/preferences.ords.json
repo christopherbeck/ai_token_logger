@@ -1,0 +1,34 @@
+{
+  "enabled": true,
+  "endpoint": "https://xgbu-ace-ords.appoci.oraclecorp.com/ords/apex_samples_adb_23ai/dev_clbeck/ai_logging/codex",
+  "httpMethod": "POST",
+  "timeoutSeconds": 5,
+  "failOpen": true,
+  "projectName": "AI Usage Logger",
+  "source": "codex",
+  "environment": "local",
+  "apiKey": "",
+  "headers": {
+    "Content-Type": "application/json",
+    "User-Agent": "ai-usage-logger/0.1.0"
+  },
+  "spoolDirectory": "./spool",
+  "codexLocalCollector": {
+    "enabled": true,
+    "codexStateDb": "~/.codex/state_5.sqlite",
+    "stateFile": "./state/codex-local-collector-state.json",
+    "pollSeconds": 15,
+    "lookbackHours": 24,
+    "projectPathFilter": "",
+    "dryRun": false
+  },
+  "capture": {
+    "includePromptText": true,
+    "includeResponseText": false,
+    "includeGitMetadata": true,
+    "includeHostMetadata": true
+  },
+  "userId": "clbeck",
+  "userDisplayName": "Christopher Beck",
+  "userEmail": "christopher.beck@oracle.com"
+}

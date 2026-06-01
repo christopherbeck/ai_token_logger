@@ -1,0 +1,41 @@
+{
+  "name": "ai-usage-logger",
+  "version": "0.1.0",
+  "description": "Capture AI interaction usage statistics and forward them as JSON to a configurable REST endpoint.",
+  "author": {
+    "name": "AI Usage Logger Maintainers",
+    "email": "ai-usage-logger@example.com",
+    "url": "https://example.com/ai-usage-logger"
+  },
+  "homepage": "https://example.com/ai-usage-logger",
+  "repository": "https://example.com/ai-usage-logger.git",
+  "license": "MIT",
+  "keywords": [
+    "ai",
+    "usage",
+    "logging",
+    "oracle",
+    "rest"
+  ],
+  "hooks": "./hooks.json",
+  "interface": {
+    "displayName": "AI Usage Logger",
+    "shortDescription": "Log every AI interaction to a REST endpoint.",
+    "longDescription": "Captures project, prompt, model, timing, token usage, environment, and response metadata for each AI interaction, then posts normalized JSON to a configurable REST endpoint backed by Oracle.",
+    "developerName": "AI Usage Logger Maintainers",
+    "category": "Productivity",
+    "capabilities": [
+      "Interactive",
+      "Write"
+    ],
+    "websiteURL": "https://example.com/ai-usage-logger",
+    "privacyPolicyURL": "https://example.com/privacy",
+    "termsOfServiceURL": "https://example.com/terms",
+    "defaultPrompt": [
+      "Show recent AI usage by project.",
+      "Inspect failed AI usage log posts.",
+      "Summarize token usage for this repo."
+    ],
+    "brandColor": "#2563EB"
+  }
+}

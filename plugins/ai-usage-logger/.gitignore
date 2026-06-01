@@ -1,0 +1,5 @@
+config/preferences.json
+spool/
+mock-received/
+state/
+logs/
