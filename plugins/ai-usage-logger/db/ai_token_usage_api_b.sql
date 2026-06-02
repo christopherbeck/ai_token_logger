@@ -79,8 +79,6 @@ package body ai_token_usage_api as
       json_value( p_json_body, '$.usage.cached_input_tokens' ),
       json_value( p_json_body, '$.usage.reasoning_tokens' ),
       --
-      --
-      --
       json_value( p_json_body, '$.client.hostname' ),
       json_value( p_json_body, '$.client.os' ),
       json_value( p_json_body, '$.client.os_version' ),

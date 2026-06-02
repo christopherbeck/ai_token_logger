@@ -15,9 +15,9 @@ send the same top-level shape; provider-specific details are preserved under
   "source": "codex-local-experimental",
   "environment": "local",
   "actor": {
-    "user_id": "clbeck",
+    "user_id": "christopher.beck",
     "display_name": "Christopher Beck",
-    "email": "christopher.beck@example.com"
+    "email": "christopher.beck@oracle.com"
   },
   "project": {
     "name": "ai_token_logger",
@@ -51,6 +51,8 @@ send the same top-level shape; provider-specific details are preserved under
     "reasoning_tokens": 0
   },
   "client": {
+    "logger_name": "ai-usage-logger",
+    "logger_version": "0.2.0",
     "hostname": "machine-name",
     "os": "Darwin",
     "os_release": "24.5.0",
@@ -68,12 +70,12 @@ send the same top-level shape; provider-specific details are preserved under
 - `captured_at`: UTC timestamp when the logger normalized the event.
 - `source`: adapter source, such as `codex-local-experimental` or `claude-code`.
 - `environment`: environment label from preferences.
-- `actor`: user attribution from preferences or environment variables.
+- `actor`: user attribution from Git identity, with environment/payload fallbacks when Git identity is unavailable.
 - `project`: project path and optional Git metadata.
 - `interaction`: session/request timing, prompt text, status, and error fields.
 - `ai`: provider and model information.
 - `usage`: normalized token counts.
-- `client`: optional host metadata when `capture.includeHostMetadata` is true.
+- `client`: logger name/version, plus optional host metadata when `capture.includeHostMetadata` is true.
 - `raw`: adapter payload before final normalization.
 
 ## Codex Payload

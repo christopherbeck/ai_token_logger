@@ -5,15 +5,11 @@
   "timeoutSeconds": 5,
   "failOpen": true,
   "projectName": "AI Usage Logger",
-  "userId": "",
-  "userDisplayName": "",
-  "userEmail": "",
   "source": "codex",
   "environment": "local",
   "apiKey": "",
   "headers": {
-    "Content-Type": "application/json",
-    "User-Agent": "ai-usage-logger/0.1.0"
+    "Content-Type": "application/json"
   },
   "spoolDirectory": "./spool",
   "codexLocalCollector": {

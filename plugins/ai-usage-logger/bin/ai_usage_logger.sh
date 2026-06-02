@@ -29,8 +29,15 @@ set -u
 #   AI_USAGE_LOGGER_CONFIG.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLUGIN_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+VERSION_FILE="${PLUGIN_DIR}/VERSION"
+LOGGER_VERSION="$(tr -d '[:space:]' < "${VERSION_FILE}" 2>/dev/null || printf '0.0.0')"
 DEFAULT_CONFIG="${PLUGIN_DIR}/config/preferences.json"
 CONFIG_PATH="${AI_USAGE_LOGGER_CONFIG:-${DEFAULT_CONFIG}}"
+
+if [[ "${1:-}" == "--version" ]]; then
+  printf 'ai-usage-logger %s\n' "${LOGGER_VERSION}"
+  exit 0
+fi
 
 # Prefer the user's real preferences, but fall back to the example file so local
 # smoke tests can still exercise payload normalization without setup.
@@ -79,10 +86,11 @@ fi
 #   argv[3] event_path: output path for normalized event JSON.
 #   argv[4] runtime_path: output path for delivery settings.
 #   argv[5] headers_path: output path for curl headers.
+#   argv[6] logger_version: version read from the plugin VERSION file.
 # Outputs:
 #   event_path, runtime_path, and headers_path are written on success.
 #   Non-zero exit triggers fail-open behavior below.
-if ! python3 - "${CONFIG_PATH}" "${payload_file}" "${event_file}" "${runtime_file}" "${headers_file}" <<'PY'
+if ! python3 - "${CONFIG_PATH}" "${payload_file}" "${event_file}" "${runtime_file}" "${headers_file}" "${LOGGER_VERSION}" <<'PY'
 import datetime as dt
 import json
 import os
@@ -99,6 +107,7 @@ payload_path = Path(sys.argv[2])
 event_path = Path(sys.argv[3])
 runtime_path = Path(sys.argv[4])
 headers_path = Path(sys.argv[5])
+logger_version = sys.argv[6]
 
 # Local variables:
 #   config: preferences document.
@@ -134,7 +143,7 @@ def int_or_zero(value):
     except (TypeError, ValueError):
         return 0
 
-def run_git(args):
+def run_git(args, cwd=None):
     """Return Git metadata for args, or an empty string when unavailable.
 
     Inputs:
@@ -149,13 +158,19 @@ def run_git(args):
     try:
         return subprocess.check_output(
             ["git", *args],
-            cwd=os.getcwd(),
+            cwd=cwd or os.getcwd(),
             stderr=subprocess.DEVNULL,
             text=True,
             timeout=1,
         ).strip()
     except Exception:
         return ""
+
+def email_local_part(value):
+    """Return the part before @ from an email address, or an empty string."""
+    if not value:
+        return ""
+    return str(value).split("@", 1)[0]
 
 def repo_name_from_reference(value):
     """Return the final repo path segment, without a trailing .git suffix."""
@@ -189,20 +204,23 @@ project_path = first(raw.get("project_path"), raw.get("cwd"), os.getcwd(), defau
 git_local_repo_name = first(
     raw.get("git_local_repo_name"),
     raw.get("local_git_repo_name"),
-    repo_name_from_reference(run_git(["rev-parse", "--show-toplevel"])),
+    repo_name_from_reference(run_git(["rev-parse", "--show-toplevel"], cwd=project_path)),
     default="",
 )
 git_remote_repo_name = first(
     raw.get("git_remote_repo_name"),
     raw.get("remote_git_repo_name"),
-    repo_name_from_reference(run_git(["config", "--get", "remote.origin.url"])),
+    repo_name_from_reference(run_git(["config", "--get", "remote.origin.url"], cwd=project_path)),
     default="",
 )
+git_user_name = run_git(["config", "--get", "user.name"], cwd=project_path)
+git_user_email = run_git(["config", "--get", "user.email"], cwd=project_path)
+git_user_id = email_local_part(git_user_email)
 user_id = first(
+    git_user_id,
     raw.get("user_id"),
     raw.get("actor_id"),
     os.environ.get("AI_USAGE_LOGGER_USER_ID"),
-    config.get("userId"),
     os.environ.get("USER"),
     os.environ.get("USERNAME"),
     default="unknown",
@@ -217,16 +235,16 @@ event = {
     "environment": first(raw.get("environment"), os.environ.get("AI_USAGE_LOGGER_ENVIRONMENT"), config.get("environment"), default="local"),
     "actor": {
         "user_id": user_id,
-        "display_name": first(raw.get("user_display_name"), raw.get("display_name"), config.get("userDisplayName"), default=""),
-        "email": first(raw.get("user_email"), raw.get("email"), config.get("userEmail"), default=""),
+        "display_name": first(git_user_name, raw.get("user_display_name"), raw.get("display_name"), default=""),
+        "email": first(git_user_email, raw.get("user_email"), raw.get("email"), default=""),
     },
     "project": {
         "name": first(raw.get("project_name"), os.environ.get("AI_USAGE_LOGGER_PROJECT"), config.get("projectName"), Path(project_path).name, default="unknown"),
         "path": project_path,
         "git_local_repo_name": git_local_repo_name,
         "git_remote_repo_name": git_remote_repo_name,
-        "git_branch": first(raw.get("git_branch"), run_git(["rev-parse", "--abbrev-ref", "HEAD"]), default=""),
-        "git_commit": first(raw.get("git_commit"), run_git(["rev-parse", "HEAD"]), default=""),
+        "git_branch": first(raw.get("git_branch"), run_git(["rev-parse", "--abbrev-ref", "HEAD"], cwd=project_path), default=""),
+        "git_commit": first(raw.get("git_commit"), run_git(["rev-parse", "HEAD"], cwd=project_path), default=""),
     },
     "interaction": {
         "id": first(raw.get("interaction_id"), raw.get("request_id"), default=str(uuid.uuid4())),
@@ -251,7 +269,10 @@ event = {
         "cached_input_tokens": int_or_zero(first(usage.get("cached_input_tokens"), raw.get("cached_input_tokens"), default=0)),
         "reasoning_tokens": int_or_zero(first(usage.get("reasoning_tokens"), raw.get("reasoning_tokens"), default=0)),
     },
-    "client": {},
+    "client": {
+        "logger_name": "ai-usage-logger",
+        "logger_version": logger_version,
+    },
     "raw": raw,
 }
 
@@ -261,13 +282,13 @@ if event["usage"]["total_tokens"] == 0:
 
 # if: host metadata is optional because it may identify a machine or OS account.
 if capture.get("includeHostMetadata", True):
-    event["client"] = {
+    event["client"].update({
         "hostname": socket.gethostname(),
         "os": platform.system(),
         "os_release": platform.release(),
         "shell": os.environ.get("SHELL", ""),
         "user": os.environ.get("USER") or os.environ.get("USERNAME", ""),
-    }
+    })
 
 # Output object: runtime controls delivery, not event content.
 runtime = {
@@ -280,7 +301,8 @@ runtime = {
     "spool_directory": config.get("spoolDirectory", ""),
 }
 
-headers = config.get("headers", {})
+headers = dict(config.get("headers", {}))
+headers["User-Agent"] = f"ai-usage-logger/{logger_version}"
 # if: apiKey maps to Authorization unless the user already supplied it.
 if runtime["api_key"]:
     headers.setdefault("Authorization", f"Bearer {runtime['api_key']}")

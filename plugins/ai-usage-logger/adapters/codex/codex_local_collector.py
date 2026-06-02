@@ -102,6 +102,12 @@ def repo_name_from_reference(value: str) -> str:
     return name
 
 
+def email_local_part(value: str) -> str:
+    if not value:
+        return ""
+    return value.split("@", 1)[0]
+
+
 # Build the state map key used to track cumulative token counters.
 def branch_state_key(row: sqlite3.Row) -> str:
     # Token counters are cumulative per Codex thread. Include project and branch
@@ -195,14 +201,16 @@ def build_logger_payload(row: sqlite3.Row, token_delta: int, config: dict[str, A
     question = row["first_user_message"] or row["title"] or ""
     if not capture.get("includePromptText", True):
         question = ""
+    git_user_name = run_git(row["cwd"], ["config", "--get", "user.name"])
+    git_user_email = run_git(row["cwd"], ["config", "--get", "user.email"])
 
     return {
         "event_id": f"codex-local-{row['id']}-{row['tokens_used']}",
         "interaction_id": row["id"],
         "session_id": row["id"],
-        "user_id": config.get("userId", "") or os.environ.get("AI_USAGE_LOGGER_USER_ID", "") or os.environ.get("USER", ""),
-        "user_display_name": config.get("userDisplayName", ""),
-        "user_email": config.get("userEmail", ""),
+        "user_id": email_local_part(git_user_email) or os.environ.get("AI_USAGE_LOGGER_USER_ID", "") or os.environ.get("USER", ""),
+        "user_display_name": git_user_name,
+        "user_email": git_user_email,
         "source": "codex-local-experimental",
         "environment": config.get("environment", "local"),
         "project_name": Path(row["cwd"]).name if row["cwd"] else config.get("projectName", "unknown"),

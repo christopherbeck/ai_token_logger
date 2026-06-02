@@ -9,8 +9,7 @@
   "environment": "local",
   "apiKey": "",
   "headers": {
-    "Content-Type": "application/json",
-    "User-Agent": "ai-usage-logger/0.1.0"
+    "Content-Type": "application/json"
   },
   "spoolDirectory": "./spool",
   "codexLocalCollector": {
@@ -32,8 +31,5 @@
     "includeResponseText": false,
     "includeGitMetadata": true,
     "includeHostMetadata": true
-  },
-  "userId": "clbeck",
-  "userDisplayName": "Christopher Beck",
-  "userEmail": "christopher.beck@oracle.com"
+  }
 }

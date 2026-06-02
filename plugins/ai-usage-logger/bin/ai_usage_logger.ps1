@@ -26,7 +26,11 @@ param(
     # Input parameter:
     #   Optional preferences path. Defaults to AI_USAGE_LOGGER_CONFIG and then
     #   falls back to config/preferences.json or config/preferences.example.json.
-    [string]$ConfigPath = $env:AI_USAGE_LOGGER_CONFIG
+    [string]$ConfigPath = $env:AI_USAGE_LOGGER_CONFIG,
+
+    # Input switch:
+    #   Print the logger version from the plugin VERSION file and exit.
+    [switch]$Version
 )
 
 $ErrorActionPreference = "Stop"
@@ -36,6 +40,17 @@ $ErrorActionPreference = "Stop"
 #   PluginDir is the plugin root, one level above bin/.
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $PluginDir = Split-Path -Parent $ScriptDir
+$VersionFile = Join-Path $PluginDir "VERSION"
+$LoggerVersion = if (Test-Path -LiteralPath $VersionFile) {
+    (Get-Content -Raw -Path $VersionFile).Trim()
+} else {
+    "0.0.0"
+}
+
+if ($Version) {
+    "ai-usage-logger $LoggerVersion"
+    exit 0
+}
 
 # Prefer the user's real preferences, but fall back to the example file so local
 # smoke tests can still exercise payload normalization without setup.
@@ -127,7 +142,10 @@ function Invoke-GitMetadata {
     Globals
       $script:IncludeGitMetadata controls whether any git command runs.
     #>
-    param([string[]]$Arguments)
+    param(
+        [string[]]$Arguments,
+        [string]$WorkingDirectory = ""
+    )
 
     # Guard condition: Git metadata may be disabled for privacy or speed.
     if (-not $script:IncludeGitMetadata) {
@@ -135,7 +153,11 @@ function Invoke-GitMetadata {
     }
 
     try {
-        $output = & git @Arguments 2>$null
+        if (-not [string]::IsNullOrWhiteSpace($WorkingDirectory) -and (Test-Path -LiteralPath $WorkingDirectory)) {
+            $output = & git -C $WorkingDirectory @Arguments 2>$null
+        } else {
+            $output = & git @Arguments 2>$null
+        }
         # if: non-zero Git exit means no metadata should be logged.
         if ($LASTEXITCODE -ne 0) {
             return ""
@@ -144,6 +166,24 @@ function Invoke-GitMetadata {
     } catch {
         return ""
     }
+}
+
+function Get-EmailLocalPart {
+    <#
+    Procedure
+      Derive a stable user id from a Git email address.
+    Inputs
+      Value: email address from git config user.email.
+    Output
+      Portion before @, or an empty string when no email is available.
+    #>
+    param([string]$Value)
+
+    if ([string]::IsNullOrWhiteSpace($Value)) {
+        return ""
+    }
+
+    return ($Value -split "@", 2)[0]
 }
 
 function Get-RepoNameFromReference {
@@ -296,18 +336,21 @@ $projectPath = Get-FirstValue @($raw.project_path, $raw.cwd, (Get-Location).Path
 $gitLocalRepoName = Get-FirstValue @(
     $raw.git_local_repo_name,
     $raw.local_git_repo_name,
-    (Get-RepoNameFromReference (Invoke-GitMetadata @("rev-parse", "--show-toplevel")))
+    (Get-RepoNameFromReference (Invoke-GitMetadata -Arguments @("rev-parse", "--show-toplevel") -WorkingDirectory $projectPath))
 ) ""
 $gitRemoteRepoName = Get-FirstValue @(
     $raw.git_remote_repo_name,
     $raw.remote_git_repo_name,
-    (Get-RepoNameFromReference (Invoke-GitMetadata @("config", "--get", "remote.origin.url")))
+    (Get-RepoNameFromReference (Invoke-GitMetadata -Arguments @("config", "--get", "remote.origin.url") -WorkingDirectory $projectPath))
 ) ""
+$gitUserName = Invoke-GitMetadata -Arguments @("config", "--get", "user.name") -WorkingDirectory $projectPath
+$gitUserEmail = Invoke-GitMetadata -Arguments @("config", "--get", "user.email") -WorkingDirectory $projectPath
+$gitUserId = Get-EmailLocalPart $gitUserEmail
 $userId = Get-FirstValue @(
+    $gitUserId,
     $raw.user_id,
     $raw.actor_id,
     $env:AI_USAGE_LOGGER_USER_ID,
-    $config.userId,
     $env:USER,
     $env:USERNAME
 ) "unknown"
@@ -323,16 +366,16 @@ $event = [ordered]@{
     environment = Get-FirstValue @($raw.environment, $env:AI_USAGE_LOGGER_ENVIRONMENT, $config.environment) "local"
     actor = [ordered]@{
         user_id = $userId
-        display_name = Get-FirstValue @($raw.user_display_name, $raw.display_name, $config.userDisplayName) ""
-        email = Get-FirstValue @($raw.user_email, $raw.email, $config.userEmail) ""
+        display_name = Get-FirstValue @($gitUserName, $raw.user_display_name, $raw.display_name) ""
+        email = Get-FirstValue @($gitUserEmail, $raw.user_email, $raw.email) ""
     }
     project = [ordered]@{
         name = Get-FirstValue @($raw.project_name, $env:AI_USAGE_LOGGER_PROJECT, $config.projectName, (Split-Path -Leaf $projectPath)) "unknown"
         path = $projectPath
         git_local_repo_name = $gitLocalRepoName
         git_remote_repo_name = $gitRemoteRepoName
-        git_branch = Get-FirstValue @($raw.git_branch, (Invoke-GitMetadata @("rev-parse", "--abbrev-ref", "HEAD"))) ""
-        git_commit = Get-FirstValue @($raw.git_commit, (Invoke-GitMetadata @("rev-parse", "HEAD"))) ""
+        git_branch = Get-FirstValue @($raw.git_branch, (Invoke-GitMetadata -Arguments @("rev-parse", "--abbrev-ref", "HEAD") -WorkingDirectory $projectPath)) ""
+        git_commit = Get-FirstValue @($raw.git_commit, (Invoke-GitMetadata -Arguments @("rev-parse", "HEAD") -WorkingDirectory $projectPath)) ""
     }
     interaction = [ordered]@{
         id = Get-FirstValue @($raw.interaction_id, $raw.request_id) ([guid]::NewGuid().ToString())
@@ -357,7 +400,10 @@ $event = [ordered]@{
         cached_input_tokens = ConvertTo-IntOrZero (Get-FirstValue @($usage.cached_input_tokens, $raw.cached_input_tokens) 0)
         reasoning_tokens = ConvertTo-IntOrZero (Get-FirstValue @($usage.reasoning_tokens, $raw.reasoning_tokens) 0)
     }
-    client = [ordered]@{}
+    client = [ordered]@{
+        logger_name = "ai-usage-logger"
+        logger_version = $LoggerVersion
+    }
     raw = $raw
 }
 
@@ -369,13 +415,11 @@ if ($event.usage.total_tokens -eq 0) {
 # Host metadata is optional because it can identify a machine or OS user.
 # if: includeHostMetadata controls the whole client object.
 if (Get-ConfigBool $capture.includeHostMetadata $true) {
-    $event.client = [ordered]@{
-        hostname = [System.Net.Dns]::GetHostName()
-        os = Get-OsName
-        os_release = Get-OsRelease
-        shell = if ($env:SHELL) { $env:SHELL } else { "PowerShell" }
-        user = Get-FirstValue @($env:USER, $env:USERNAME) ""
-    }
+    $event.client.hostname = [System.Net.Dns]::GetHostName()
+    $event.client.os = Get-OsName
+    $event.client.os_release = Get-OsRelease
+    $event.client.shell = if ($env:SHELL) { $env:SHELL } else { "PowerShell" }
+    $event.client.user = Get-FirstValue @($env:USER, $env:USERNAME) ""
 }
 
 # Keep delivery settings separate from the event body; they control transport,
@@ -418,6 +462,7 @@ if ($config.headers) {
         $headers[$property.Name] = "$($property.Value)"
     }
 }
+$headers["User-Agent"] = "ai-usage-logger/$LoggerVersion"
 # if: apiKey maps to Authorization unless the user already supplied it.
 if ($runtime.api_key -and -not $headers.ContainsKey("Authorization")) {
     $headers["Authorization"] = "Bearer $($runtime.api_key)"

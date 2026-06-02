@@ -5,17 +5,18 @@ AI Usage Logger captures one normalized JSON event for each AI interaction and p
 ## What Gets Captured
 
 - Project name, project path, local/remote Git repo names, Git branch, and Git commit.
-- User id, optional display name, and optional email for cross-machine/team attribution.
+- User id, display name, and email from Git identity for cross-machine/team attribution.
 - User question or prompt, plus optional response preview.
 - AI provider, model, and model version.
 - Input, output, cached input, reasoning, and total token counts.
 - Interaction id, session id, start/end timestamps, duration, status, and errors.
 - Host metadata such as machine name, OS, shell, and user.
+- Logger name and version.
 - Raw source event for later troubleshooting.
 
 ## Configuration
 
-The shared logger scripts use the same JSON preferences shape. Copy `config/preferences.example.json` to `config/preferences.json`, then update the endpoint and user/project settings for the machine where the logger runs.
+The shared logger scripts use the same JSON preferences shape. Copy `config/preferences.example.json` to `config/preferences.json`, then update the endpoint and project settings for the machine where the logger runs.
 
 For macOS or Linux:
 
@@ -45,28 +46,31 @@ The most important preferences are:
 - `endpoint`: REST endpoint that receives usage events. Change this from the mock localhost URL to the real Oracle REST endpoint before production use.
 - `httpMethod`: HTTP method for delivery, normally `POST`.
 - `timeoutSeconds`: request timeout for the REST call.
-- `userId`: stable person identifier, such as company username, employee id, or email. If blank, the scripts fall back to environment user values.
-- `userDisplayName` and `userEmail`: optional attribution fields.
 - `projectName`: default project name when the input event does not provide one.
 - `source`: fallback source system name. Provider adapters set this explicitly, for example `codex-local-experimental` or `claude-code`.
 - `environment`: environment label, such as `local`, `dev`, or `prod`.
 - `apiKey`: optional bearer token. If set, the scripts add an `Authorization: Bearer ...` header unless that header is already configured.
-- `headers`: extra HTTP headers to send with the request.
+- `headers`: extra HTTP headers to send with the request. The logger sets `User-Agent` automatically from the `VERSION` file.
 - `failOpen`: when true, AI interactions continue even if logging fails.
 - `spoolDirectory`: local fallback directory for failed posts. Relative paths are resolved under the plugin directory.
 - `codexLocalCollector`: Codex-specific collector settings.
 - `claudeTranscriptCollector`: Claude Code-specific transcript collector settings.
 - `capture.includePromptText`: controls whether prompt text is stored.
 - `capture.includeResponseText`: controls whether a response preview is stored.
-- `capture.includeGitMetadata`: controls whether the scripts try to add current Git branch and commit.
+- `capture.includeGitMetadata`: controls whether the scripts try to add Git identity, repo names, branch, and commit.
 - `capture.includeHostMetadata`: controls whether hostname, OS, shell, and OS user are stored.
+
+Actor attribution comes from Git instead of preferences:
+
+- `display_name`: `git config --get user.name`
+- `email`: `git config --get user.email`
+- `user_id`: the local-part of `user.email`, before `@`
 
 Windows uses the same preferences, but these values are the ones most likely to need changes:
 
 ```json
 {
   "endpoint": "https://oracle.example.com/ords/ai_usage_logger/v1/events",
-  "userId": "your.company.id",
   "projectName": "Your Project",
   "apiKey": "",
   "spoolDirectory": ".\\spool",
@@ -99,7 +103,6 @@ Minimum useful input:
 
 ```json
 {
-  "user_id": "clbeck",
   "project_name": "oci_log_transport",
   "question": "How should I add logging?",
   "provider": "openai",
@@ -120,11 +123,23 @@ printf '%s\n' '{"project_name":"oci_log_transport","question":"Test event","mode
   | plugins/ai-usage-logger/bin/ai_usage_logger.sh
 ```
 
+Print the Bash logger version:
+
+```bash
+plugins/ai-usage-logger/bin/ai_usage_logger.sh --version
+```
+
 Run manually on Windows PowerShell:
 
 ```powershell
 '{"project_name":"oci_log_transport","question":"Test event","model":"mock-model","duration_ms":250,"usage":{"input_tokens":10,"output_tokens":20}}' |
   .\plugins\ai-usage-logger\bin\ai_usage_logger.ps1
+```
+
+Print the PowerShell logger version:
+
+```powershell
+.\plugins\ai-usage-logger\bin\ai_usage_logger.ps1 -Version
 ```
 
 ## Mock Endpoint
@@ -208,6 +223,32 @@ This repository includes a repo-local Codex Stop hook at `.codex/hooks.json`. Wh
 plugins/ai-usage-logger/adapters/codex/codex_stop_hook.sh
 ```
 
+The Bash call flow is:
+
+```text
+Codex Stop event
+  -> .codex/hooks.json
+  -> adapters/codex/codex_stop_hook.sh
+  -> adapters/codex/codex_local_collector.py
+  -> bin/ai_usage_logger.sh
+  -> configured HTTP endpoint or local spool
+```
+
+If the Stop hook is configured for the PowerShell adapter instead, the flow is:
+
+```text
+Codex Stop event
+  -> PowerShell hook config
+  -> adapters/codex/codex_stop_hook.ps1
+  -> adapters/codex/codex_local_collector.py
+  -> bin/ai_usage_logger.ps1
+  -> configured HTTP endpoint or local spool
+```
+
+The PowerShell hook wrapper sets `AI_USAGE_LOGGER_SCRIPT` to
+`bin/ai_usage_logger.ps1` before running the shared Codex local collector, so the
+collector sends through the PowerShell logger instead of the Bash logger.
+
 The Stop hook wrapper calls:
 
 ```bash
@@ -221,6 +262,8 @@ plugins/ai-usage-logger/logs/codex-stop-hook.log
 ```
 
 The hook is fail-open: if logging fails, it returns `continue: true` so the Codex session is not blocked.
+
+More file-by-file detail for the Codex Bash path is documented in `adapters/codex/README.md`.
 
 ## Claude Code Stop Hook
 

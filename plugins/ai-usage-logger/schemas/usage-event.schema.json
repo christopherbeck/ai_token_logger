@@ -149,7 +149,30 @@
       }
     },
     "client": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "logger_name": {
+          "type": "string"
+        },
+        "logger_version": {
+          "type": "string"
+        },
+        "hostname": {
+          "type": "string"
+        },
+        "os": {
+          "type": "string"
+        },
+        "os_release": {
+          "type": "string"
+        },
+        "shell": {
+          "type": "string"
+        },
+        "user": {
+          "type": "string"
+        }
+      }
     },
     "raw": {
       "type": "object"
