@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$(git rev-parse --show-toplevel)/plugins/ai-usage-logger/scripts/codex_stop_hook.sh\"",
+            "command": "\"$(git rev-parse --show-toplevel)/plugins/ai-usage-logger/adapters/codex/codex_stop_hook.sh\"",
             "timeout": 30,
             "statusMessage": "Logging AI usage"
           }

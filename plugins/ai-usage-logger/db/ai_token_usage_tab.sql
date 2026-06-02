@@ -17,6 +17,8 @@ create table ai_token_usage_log(
   --
   project_name varchar2(255 char),
   project_path varchar2(255 char),
+  git_local_repo_name varchar2(255 char),
+  git_remote_repo_name varchar2(255 char),
   git_branch varchar2(100 char),
   --
   ai_provider varchar2(100 char),

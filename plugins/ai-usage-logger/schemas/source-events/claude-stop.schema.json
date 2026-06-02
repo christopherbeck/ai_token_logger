@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.com/ai-usage-logger/schemas/source-events/claude-stop.schema.json",
+  "title": "Claude Code Stop Hook Event",
+  "type": "object",
+  "required": ["session_id", "transcript_path"],
+  "properties": {
+    "session_id": {
+      "type": "string"
+    },
+    "transcript_path": {
+      "type": "string"
+    },
+    "cwd": {
+      "type": "string"
+    },
+    "permission_mode": {
+      "type": "string"
+    },
+    "stop_hook_active": {
+      "type": "boolean"
+    },
+    "last_assistant_message": {
+      "type": "string"
+    }
+  },
+  "additionalProperties": true
+}

@@ -25,6 +25,11 @@
     "projectPathFilter": "",
     "dryRun": false
   },
+  "claudeTranscriptCollector": {
+    "enabled": false,
+    "stateFile": "./state/claude-transcript-collector-state.json",
+    "dryRun": false
+  },
   "capture": {
     "includePromptText": true,
     "includeResponseText": false,

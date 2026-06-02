@@ -1,6 +1,6 @@
 {
   "enabled": true,
-  "endpoint": "https://xgbu-ace-ords.appoci.oraclecorp.com/ords/apex_samples_adb_23ai/dev_clbeck/ai_logging/codex",
+  "endpoint": "http://localhost:8080/ai-usage-logger/v1/events",
   "httpMethod": "POST",
   "timeoutSeconds": 5,
   "failOpen": true,
@@ -20,6 +20,11 @@
     "pollSeconds": 15,
     "lookbackHours": 24,
     "projectPathFilter": "",
+    "dryRun": false
+  },
+  "claudeTranscriptCollector": {
+    "enabled": true,
+    "stateFile": "./state/claude-transcript-collector-state.json",
     "dryRun": false
   },
   "capture": {

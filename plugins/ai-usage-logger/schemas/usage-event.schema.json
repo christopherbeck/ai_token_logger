@@ -54,6 +54,12 @@
         "path": {
           "type": "string"
         },
+        "git_local_repo_name": {
+          "type": "string"
+        },
+        "git_remote_repo_name": {
+          "type": "string"
+        },
         "git_branch": {
           "type": "string"
         },
